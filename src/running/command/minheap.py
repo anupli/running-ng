@@ -29,6 +29,13 @@ def setup_parser(subparsers):
     f.add_argument("CONFIG", type=Path)
     f.add_argument("RESULT", type=Path)
     f.add_argument("-a", "--attempts", type=int)
+    f.add_argument(
+        "--precision",
+        type=int,
+        metavar="MB",
+        help="Stop once a passing heap is found and the search interval is at "
+        "most MB wide (default: 1)",
+    )
     f.add_argument("--log-dir", type=Path)
     f.add_argument("-p", "--id-prefix")
 
@@ -106,12 +113,16 @@ def minheap_one_bm(
     minheap_dir: Path,
     log_dir: Path | None,
     attempts: int,
+    precision: int = 1,
 ) -> float:
     lo = 2
     hi = heap
-    mid = (lo + hi) // 2
     minh = float("inf")
     while hi - lo > 1:
+        # The initial upper bound is untested. Only stop early once a heap passes.
+        if minh != float("inf") and hi - lo <= precision:
+            break
+        mid = (lo + hi) // 2
         heapsize = runtime.get_heapsize_modifiers(mid)
         size_str = f"{mid}M"
         print(size_str, end="", flush=True)
@@ -131,10 +142,8 @@ def minheap_one_bm(
         elif result is ContinueSearch.HeapTooBig:
             minh = mid
             hi = mid
-            mid = (lo + hi) // 2
         elif result is ContinueSearch.HeapTooSmall:
             lo = mid
-            mid = (lo + hi) // 2
         else:
             raise ValueError("Unhandled ContinueSearch variant")
     return minh
@@ -146,6 +155,7 @@ def run_with_persistence(
     log_dir: Path | None,
     result_file: Path | None,
     attempts: int,
+    precision: int = 1,
 ):
     suites = configuration.get("suites")
     maxheap = configuration.get("maxheap")
@@ -172,7 +182,15 @@ def run_with_persistence(
                     b.get_runtime_specific_modifiers(runtime)
                 )
                 minheap = minheap_one_bm(
-                    suite, c, runtime, mod_b, maxheap, minheap_dir, log_dir, attempts
+                    suite,
+                    c,
+                    runtime,
+                    mod_b,
+                    maxheap,
+                    minheap_dir,
+                    log_dir,
+                    attempts,
+                    precision,
                 )
                 print(f"minheap {minheap}")
                 result[c_encoded][suite_name][b.name] = minheap
@@ -211,6 +229,13 @@ def run(args):
         return False
     global configuration
     configuration = Configuration.from_file(Path(os.getcwd()), args.get("CONFIG"))
+    precision = args.get("precision")
+    if precision is None:
+        precision = configuration.get("precision")
+    if precision is None:
+        precision = 1
+    if type(precision) is not int or precision < 1:
+        raise SystemExit("minheap: precision must be a positive integer in MB")
     result_file = args.get("RESULT")
     if result_file.exists():
         with result_file.open() as fd:
@@ -242,10 +267,12 @@ def run(args):
     with tempfile.TemporaryDirectory(prefix="minheap-") as minheap_dir:
         logging.info(f"Temporary directory: {minheap_dir}")
         if is_dry_run():
-            run_with_persistence(result, Path(minheap_dir), None, None, attempts)
+            run_with_persistence(
+                result, Path(minheap_dir), None, None, attempts, precision
+            )
         else:
             run_with_persistence(
-                result, Path(minheap_dir), log_dir, result_file, attempts
+                result, Path(minheap_dir), log_dir, result_file, attempts, precision
             )
     print_best(result)
     return True

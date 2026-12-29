@@ -4,4 +4,5 @@ includes:
   - "./modifiers.yml"
 
 maxheap: 4096
+precision: 1
 attempts: 1
