@@ -47,13 +47,16 @@ dacapochopin-69a704e:
 
 ## Usage
 ```console
-minheap [-h] [-a|--attempts ATTEMPTS] [--log-dir LOG_DIR] [-p|--id-prefix ID_PREFIX] CONFIG RESULT
+minheap [-h] [-a|--attempts ATTEMPTS] [--precision MB] [--log-dir LOG_DIR] [-p|--id-prefix ID_PREFIX] CONFIG RESULT
 ```
 
 `-h`: print help message.
 
 `-a`  (preview ⚠️): set the number of attempts.
 Overrides `attempts` in the config file.
+
+`--precision MB` overrides the `precision` setting for this run.
+For example, `running minheap --precision 8 config.yml results.yml` can skip the last few benchmark runs by accepting a wider search interval.
 
 `--log-dir`: if specified, persist per-run benchmark logs under `LOG_DIR/RUN_ID/` using the same run-id layout and log filename format as `runbms`.
 `minheap_args.yml` and `minheap.yml` are also stored in that run directory.
@@ -64,13 +67,24 @@ If omitted, `minheap` keeps using a temporary working directory and does not pre
 `CONFIG`: the path to the configuration file.
 This is required.
 
-`RESULT`: where to store the results.
+`RESULT` is the required path to the results file.
 This file contains both the interim results and the final result.
 An interrupted execution can be resumed by using the same `RESULT` path.
-This is required.
+Use a new path when changing precision to avoid reusing earlier measurements.
 
 ## Keys
 `maxheap`: the upper bound of the search.
+
+`precision` sets the search interval width in MB at which the search can stop.
+It must be a positive integer and defaults to 1.
+Once the interval is at most this wide and a benchmark has passed, the search returns the smallest heap size observed to pass.
+If no heap has passed yet, the search continues until one passes or there are no more sizes to try.
+If your config includes `base/minheap.yml`, set the precision in the `overrides` section.
+
+```yaml
+overrides:
+  precision: 8
+```
 
 `attempts` (preview ⚠️): for a particular heap size, if an invocation passes or fails with OOM (timeout treated as OOM), the binary search will continue with the next appropriate heap size.
 If an invocation crashes and if the total number of invocations has not exceeded `ATTEMPTS`, the same heap size will be repeated.
